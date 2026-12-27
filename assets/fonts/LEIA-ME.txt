@@ -1,0 +1,1 @@
+Coloque aqui um arquivo .ttf ou .otf (ex.: Inter, Roboto ou Noto Sans). O gerador de imagem registra tudo desta pasta como 'BotFont'. Em servidores Linux sem fontes instaladas, sem isto o texto da ficha pode sair em branco.
