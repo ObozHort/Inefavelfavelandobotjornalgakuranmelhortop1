@@ -1,0 +1,21 @@
+name: Deploy to Shard Cloud
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to Shard Cloud
+        uses: shard-cloud/action@main
+        with:
+          token: ${{ secrets.SHARD_CLOUD_API_KEY }}
+          commands: |
+            app commit 9093e945-50e6-4c27-a4b9-1b521a85e3b3
+            app restart 9093e945-50e6-4c27-a4b9-1b521a85e3b3
