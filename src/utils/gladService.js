@@ -17,6 +17,20 @@ const REQUEST_TTL_MS = 48 * 60 * MIN; // pedido sem aceite expira em 48h
 const gangName = (id) => store.labelOf(id) ?? 'Gangue';
 const roleIds = (value) => [...new Set((Array.isArray(value) ? value : value ? [value] : []).filter(Boolean))];
 
+function summarySendError(error) {
+  const code = Number(error?.code ?? error?.rawError?.code);
+  if (code === 50001) {
+    return 'O bot não consegue acessar o canal dos jornalistas. Confira se o canal configurado está correto e se o bot pode ver e enviar mensagens nele.';
+  }
+  if (code === 50013) {
+    return 'O Discord negou o envio ao canal dos jornalistas. Confira as permissões efetivas do bot, principalmente Ver canal e Enviar mensagens.';
+  }
+  if (code === 50035) {
+    return 'O Discord rejeitou o formato da mensagem dos jornalistas. Confira os cargos configurados e consulte o log do bot para ver o detalhe.';
+  }
+  return `Não consegui enviar para o canal dos jornalistas. Confira o canal, os cargos e as permissões do bot${code ? ` (erro Discord ${code})` : ''}.`;
+}
+
 const view = [
   PermissionFlagsBits.ViewChannel,
   PermissionFlagsBits.SendMessages,
@@ -37,7 +51,7 @@ function setup(guildId) {
       ?? s.channels.partida_categoria,
     archiveId: s.channels.glad_arquivo_categoria ?? s.channels.partida_arquivo_categoria,
     staffRoleIds: roleIds(s.roles.staff),
-    journalistRoleId: s.roles.jornalista,
+    journalistRoleIds: roleIds(s.roles.jornalista),
     leadershipRoleId: s.roles.glad_leadership,
     acceptRoleIds: [
       ...new Set([
@@ -391,12 +405,14 @@ async function submitSummary(guild, glad, { userId, notes, taunt, mvps }) {
   const saved = elo.saveGladSummary(glad.id, { userId, notes, taunt, mvps });
   if (!saved) return { error: 'O resumo já foi enviado ou o ticket foi encerrado.' };
   elo.registerJournalismIssue(guild.id, glad.id);
-  const ping = cfg.journalistRoleId ? `<@&${cfg.journalistRoleId}> ` : '';
+  const ping = cfg.journalistRoleIds.length
+    ? `${cfg.journalistRoleIds.map((id) => `<@&${id}>`).join(' ')} `
+    : '';
   let sent;
   try {
     sent = await channel.send({
       ...msg([text(`${ping}📰 Novo resumo de Glad para o jornal.`), P.newsPanel(saved, match)]),
-      allowedMentions: cfg.journalistRoleId ? { roles: [cfg.journalistRoleId] } : noMentions,
+      allowedMentions: cfg.journalistRoleIds.length ? { roles: cfg.journalistRoleIds } : noMentions,
     });
   } catch (err) {
     console.error('[glad] falha ao enviar aos jornalistas:', err);
@@ -409,7 +425,7 @@ async function submitSummary(guild, glad, { userId, notes, taunt, mvps }) {
       sumBy: null,
     });
     elo.removeUnclaimedJournalismIssue(glad.id);
-    return { error: 'Não consegui enviar para o canal dos jornalistas. Avise um administrador (permissões do bot).' };
+    return { error: summarySendError(err) };
   }
   const done = elo.updateGlad(glad.id, { newsChannelId: channel.id, newsMessageId: sent.id });
   let winnerPanelUpdated = false;
