@@ -289,11 +289,12 @@ function applyManualChallengeResult(challenge) {
   const challengerIndex = ranking.indexOf(challenge.challengerGangId);
   const defenderIndex = ranking.indexOf(challenge.defenderGangId);
   if (defenderIndex < 0) return false;
-  if (challengerIndex < 0 && defenderIndex === 9) ranking[defenderIndex] = challenge.challengerGangId;
-  else if (challengerIndex >= 0) {
+  if (challengerIndex < 0 && defenderIndex === ranking.length - 1) {
+    ranking[defenderIndex] = challenge.challengerGangId;
+  } else if (challengerIndex >= 0) {
     [ranking[challengerIndex], ranking[defenderIndex]] = [ranking[defenderIndex], ranking[challengerIndex]];
   } else return false;
-  saveManualTop(challenge.guildId, ranking);
+  saveManualTop(challenge.guildId, ranking, { includeGangId: challenge.challengerGangId });
   return true;
 }
 

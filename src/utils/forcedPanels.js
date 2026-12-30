@@ -23,23 +23,24 @@ function leaderboardPanel(guild, viewer) {
     const rank = rankOf(table, entry.elo);
     return `${place} **${entry.name}** — ${rank.emoji} ${rank.name} · \`${fmt(entry.elo)} Elo\` · **W ${entry.wins} / L ${entry.losses}**`;
   });
+  const entryTarget = ranking[ranking.length - 1] ?? null;
   const eligibility = !gang
     ? 'Você não está em uma gangue aprovada.'
     : gang.parentId
       ? 'Divisões não participam da disputa pelo Top.'
       : !position
-        ? ranking.length >= 11
-          ? `**${gang.name}** ainda não aparece no ranking Forced e pode desafiar a gangue da posição **#11**.`
-          : `**${gang.name}** ainda não aparece no ranking Forced. A disputa contra a posição **#11** ficará disponível quando o Top 11 estiver completo.`
+        ? entryTarget
+          ? `**${gang.name}** ainda não aparece no ranking Forced e pode desafiar a gangue da posição **#${entryTarget.pos}**.`
+          : `**${gang.name}** ainda não aparece no ranking Forced. Ainda não há gangues classificadas no Top para desafiar.`
         : position === 1
           ? `**${gang.name}** está em **#1** e não tem uma posição acima para desafiar.`
           : position <= 11
             ? `**${gang.name}** está em **#${position}** e pode desafiar a gangue em **#${position - 1}**.`
-            : `**${gang.name}** está em **#${position}**. Gangues classificadas podem disputar das posições **#2 a #11**; gangues sem classificação podem desafiar a **#11**.`;
+            : `**${gang.name}** está em **#${position}**. Gangues classificadas podem disputar das posições **#2 a #11**; gangues sem classificação podem desafiar a última posição disponível (até a **#11**).`;
 
   return panel({
     title: '🏆 Disputa pelo Top · Forced',
-    description: 'Classificação própria da Forced, iniciada com os dados atuais da Glad. Só partidas Forced alteram estes pontos e W/L. Gangues classificadas desafiam a posição acima; gangues sem classificação podem desafiar a #11. Após cada Forced concluída, ambas as gangues aguardam 24 horas antes de iniciar ou aceitar outra.',
+    description: 'Classificação própria da Forced, iniciada com os dados atuais da Glad. Só partidas Forced alteram estes pontos e W/L. Gangues classificadas desafiam a posição acima; gangues sem classificação podem desafiar a última posição disponível (até a #11). Após cada Forced concluída, ambas as gangues aguardam 24 horas antes de iniciar ou aceitar outra.',
     color: 0xed4245,
     blocks: [
       lines.length ? lines.join('\n') : 'Ainda não há gangues classificadas na Glad.',

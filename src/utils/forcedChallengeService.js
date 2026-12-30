@@ -38,11 +38,11 @@ function challengeTarget(guildId, userId, now = Date.now()) {
   if (!isUnranked && (position < 2 || position > 11)) {
     return { error: `Sua gangue precisa estar entre as posições #2 e #11 para disputar. Posição atual: #${position}; gangues sem classificação podem desafiar a #11.` };
   }
-  const targetPosition = isUnranked ? 11 : position - 1;
-  const targetEntry = isUnranked ? ranking[10] : ranking[index - 1];
+  const targetEntry = isUnranked ? ranking[ranking.length - 1] : ranking[index - 1];
   if (!targetEntry) {
-    return { error: 'Ainda não há uma gangue classificada na posição #11 para receber esse desafio.' };
+    return { error: 'Ainda não há nenhuma gangue classificada no Top para receber esse desafio.' };
   }
+  const targetPosition = isUnranked ? targetEntry.pos : position - 1;
   const target = store.getGang(targetEntry.gangId);
   if (!target || target.status !== 'approved') return { error: 'A gangue imediatamente acima não está mais disponível.' };
   const targetCooldown = challenges.cooldownUntil(guildId, target.id, 'target', now);
@@ -52,7 +52,7 @@ function challengeTarget(guildId, userId, now = Date.now()) {
   return {
     challenger,
     target,
-    position: isUnranked ? 12 : position,
+    position: isUnranked ? targetPosition + 1 : position,
     targetPosition,
     unranked: isUnranked,
   };
