@@ -864,9 +864,7 @@ function claimJournalismIssue(gladId, userId) {
   return transaction(() => {
     const glad = getGlad(gladId);
     if (!glad) return { ok: false, reason: 'missing' };
-    if (glad.status !== 'summarized') {
-      return { ok: false, reason: 'already_claimed', claimedBy: glad.postedBy ?? null, glad };
-    }
+    if (glad.status !== 'summarized') return { ok: false, reason: 'already_claimed' };
 
     const issue =
       sql.prepare('SELECT * FROM journalism_issues WHERE glad_id = ?').get(gladId) ??
@@ -881,10 +879,7 @@ function claimJournalismIssue(gladId, userId) {
          WHERE id = ? AND status = 'summarized'`,
       )
       .run(userId, now, gladId);
-    if (!result.changes) {
-      const fresh = getGlad(gladId);
-      return { ok: false, reason: 'already_claimed', claimedBy: fresh?.postedBy ?? null, glad: fresh };
-    }
+    if (!result.changes) return { ok: false, reason: 'already_claimed' };
     sql
       .prepare('UPDATE journalism_issues SET claimed_by = ?, claimed_at = ? WHERE glad_id = ?')
       .run(userId, now, gladId);
@@ -896,14 +891,7 @@ function claimJournalismStory(issueId, userId) {
   return transaction(() => {
     const issue = sql.prepare('SELECT * FROM journalism_issues WHERE id = ?').get(issueId);
     if (!issue || issue.issue_type === 'glad' || !issue.title) return { ok: false, reason: 'missing' };
-    if (issue.claimed_by) {
-      return {
-        ok: false,
-        reason: 'already_claimed',
-        claimedBy: issue.claimed_by,
-        issue: getJournalismStoryBySource(issue.guild_id, issue.issue_type, issue.source_id),
-      };
-    }
+    if (issue.claimed_by) return { ok: false, reason: 'already_claimed' };
     const cooldown = journalismCooldownCheck(issue.guild_id, userId, issue.id);
     if (!cooldown.ok) return { ok: false, reason: 'cooldown', remaining: cooldown.remaining };
     sql.prepare('UPDATE journalism_issues SET claimed_by = ?, claimed_at = ? WHERE id = ? AND claimed_by IS NULL')
