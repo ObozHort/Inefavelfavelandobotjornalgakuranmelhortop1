@@ -8,6 +8,29 @@ const headlineRequestService = require('../utils/headlineRequestService');
 const noMentions = { parse: [] };
 const ephemeral = { flags: MessageFlags.Ephemeral };
 
+function messageAttachments(message) {
+  return [...(message?.attachments?.values?.() ?? [])].map(({ id, filename, description }) => ({
+    id,
+    filename,
+    ...(description ? { description } : {}),
+  }));
+}
+
+async function syncClaimedMessage(interaction, issue) {
+  if (!issue || !interaction.message?.edit) return false;
+  const updated = headlineRequestService.storyPanel(issue);
+  try {
+    await interaction.message.edit({
+      ...msg(updated, { allowedMentions: noMentions }),
+      attachments: messageAttachments(interaction.message),
+    });
+    return true;
+  } catch (err) {
+    console.error(`[jornal] não consegui sincronizar a mensagem da manchete ${issue.id}:`, err);
+    return false;
+  }
+}
+
 async function claim(interaction, issueId) {
   if (!isJournalist(interaction.member)) {
     return interaction.reply({
@@ -17,28 +40,38 @@ async function claim(interaction, issueId) {
   }
   const result = elo.claimJournalismStory(Number(issueId), interaction.user.id);
   if (!result.ok) {
+    if (result.reason === 'already_claimed' && result.issue) {
+      await syncClaimedMessage(interaction, result.issue);
+    }
     const message = result.reason === 'cooldown'
       ? `Você ainda está no intervalo. Aguarde mais **${result.remaining}** manchete(s) ou peça à staff para liberar uma utilização.`
       : result.reason === 'already_claimed'
-        ? 'Essa manchete já foi resgatada por outro jornalista.'
+        ? (result.claimedBy
+          ? `Essa manchete já foi resgatada por <@${result.claimedBy}>.`
+          : 'Essa manchete já foi resgatada por outro jornalista.')
         : 'Essa manchete não está mais disponível.';
-    return interaction.reply({ embeds: [errorEmbed(message)], ...ephemeral });
+    return interaction.reply({
+      embeds: [errorEmbed(message)],
+      allowedMentions: noMentions,
+      ...ephemeral,
+    });
   }
 
   const { issue } = result;
   const updated = headlineRequestService.storyPanel(issue);
   try {
-    const attachments = [...(interaction.message?.attachments?.values?.() ?? [])]
-      .map(({ id, filename, description }) => ({ id, filename, description }));
     await interaction.update({
       ...msg(updated, { allowedMentions: noMentions }),
-      attachments,
+      attachments: messageAttachments(interaction.message),
     });
   } catch (err) {
-    console.error(`[jornal] manchete ${issue.id} foi resgatada, mas não consegui atualizar a mensagem:`, err);
+    console.error(`[jornal] manchete ${issue.id} foi resgatada, mas interaction.update falhou:`, err);
+    const synced = await syncClaimedMessage(interaction, issue);
     if (!interaction.replied && !interaction.deferred) {
       await interaction.reply({
-        embeds: [errorEmbed('Manchete resgatada, mas não consegui atualizar o container.')],
+        embeds: [errorEmbed(synced
+          ? 'Manchete resgatada e container atualizado.'
+          : 'Manchete resgatada, mas não consegui atualizar o container.')],
         ...ephemeral,
       }).catch((replyError) => console.error('[jornal] falha ao responder resgate:', replyError));
     }

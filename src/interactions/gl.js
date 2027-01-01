@@ -267,21 +267,49 @@ async function deleteSummaryTicket(interaction, gladId) {
 
 // ---------- jornalistas ----------
 
+async function syncClaimedGladMessage(interaction, glad) {
+  if (!glad || !interaction.message?.edit) return;
+  const match = elo.getMatch(glad.matchId);
+  if (!match) return;
+  try {
+    await interaction.message.edit({
+      ...msg([P.newsPanel(glad, match, { claimed: true, claimedBy: glad.postedBy })]),
+      allowedMentions: noMentions,
+    });
+  } catch (err) {
+    console.error(`[glad] não consegui sincronizar a manchete ${glad.id}:`, err);
+  }
+}
+
 async function claimHeadline(interaction, gladId) {
   const glad = elo.getGlad(gladId);
   if (!glad || glad.guildId !== interaction.guildId) return fail(interaction, 'Essa Glad não existe mais.');
   if (!isJournalist(interaction.member)) return fail(interaction, 'Só os **jornalistas** (ou a staff) podem resgatar uma manchete.');
-  if (glad.status !== 'summarized') return fail(interaction, 'Essa manchete já foi resgatada.');
+  if (glad.status !== 'summarized') {
+    await syncClaimedGladMessage(interaction, glad);
+    return interaction.reply({
+      embeds: [errorEmbed(glad.postedBy
+        ? `Essa manchete já foi resgatada por <@${glad.postedBy}>.`
+        : 'Essa manchete já foi resgatada.')],
+      allowedMentions: noMentions,
+      ...ephemeral,
+    });
+  }
   await interaction.deferReply(ephemeral);
   const result = await svc.claimHeadline(interaction.guild, glad, interaction.user.id);
   if (!result.ok) {
+    if (result.reason === 'already_claimed' && result.glad) {
+      await syncClaimedGladMessage(interaction, result.glad);
+    }
     const description =
       result.reason === 'cooldown'
         ? `Você já resgatou uma manchete. Aguarde mais **${result.remaining}** resumo(s) antes de resgatar outra.`
         : result.reason === 'already_claimed'
-          ? 'Essa manchete já foi resgatada por outro jornalista.'
+          ? (result.claimedBy
+            ? `Essa manchete já foi resgatada por <@${result.claimedBy}>.`
+            : 'Essa manchete já foi resgatada por outro jornalista.')
           : 'Não foi possível resgatar essa manchete.';
-    return interaction.editReply({ embeds: [errorEmbed(description)] });
+    return interaction.editReply({ embeds: [errorEmbed(description)], allowedMentions: noMentions });
   }
   return interaction.editReply({ embeds: [successEmbed('Manchete resgatada. Seu nome agora aparece no container do jornal.')] });
 }
